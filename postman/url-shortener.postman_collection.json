@@ -1,0 +1,136 @@
+{
+  "info": {
+    "name": "Distributed URL Shortener",
+    "description": "Full API walkthrough: register, login, shorten, list, delete, analytics, redirect.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "shortCode", "value": "" },
+    { "key": "urlId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Register",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"admino\",\n  \"email\": \"admino@example.com\",\n  \"password\": \"SuperSecret123\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "const body = pm.response.json();",
+            "pm.collectionVariables.set('accessToken', body.accessToken);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "2. Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"admino\",\n  \"password\": \"SuperSecret123\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "const body = pm.response.json();",
+            "pm.collectionVariables.set('accessToken', body.accessToken);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "3. Create Short URL",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"longUrl\": \"https://www.example.com/some/very/long/path?utm_source=newsletter\",\n  \"customAlias\": null,\n  \"expiresAt\": null,\n  \"idempotencyKey\": \"client-generated-uuid-1\"\n}"
+        },
+        "url": "{{baseUrl}}/api/urls"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "const body = pm.response.json();",
+            "pm.collectionVariables.set('shortCode', body.shortCode);",
+            "pm.collectionVariables.set('urlId', body.id);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "3b. Create Short URL (custom alias)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"longUrl\": \"https://www.anthropic.com\",\n  \"customAlias\": \"claude\",\n  \"expiresAt\": \"2027-01-01T00:00:00Z\"\n}"
+        },
+        "url": "{{baseUrl}}/api/urls"
+      }
+    },
+    {
+      "name": "4. List My URLs",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/urls?page=0&size=10&sort=createdAt,desc"
+      }
+    },
+    {
+      "name": "4b. Search My URLs",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/urls?search=example&page=0&size=10"
+      }
+    },
+    {
+      "name": "5. Redirect (public)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/{{shortCode}}"
+      }
+    },
+    {
+      "name": "6. Get Analytics",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/analytics/{{shortCode}}"
+      }
+    },
+    {
+      "name": "7. Delete URL",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/urls/{{urlId}}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/${DB_NAME:urlshortener}
+  data:
+    redis:
+      host: redis
+
+app:
+  base-url: ${APP_BASE_URL:http://localhost:8080}

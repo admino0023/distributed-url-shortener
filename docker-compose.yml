@@ -1,0 +1,99 @@
+version: "3.9"
+
+# Two API replicas behind Nginx demonstrate the "stateless, horizontally
+# scalable" claim for real: each app instance gets a distinct NODE_ID (so
+# Snowflake IDs never collide across instances), neither holds session
+# state, and both share the same Postgres + Redis. Nginx round-robins
+# between them - kill either one and the other keeps serving.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: shortener-postgres
+    environment:
+      POSTGRES_DB: urlshortener
+      POSTGRES_USER: shortener_app
+      POSTGRES_PASSWORD: changeme
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shortener_app -d urlshortener"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - shortener-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: shortener-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - shortener-net
+
+  app1:
+    build: .
+    container_name: shortener-app1
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: postgres
+      DB_PASSWORD: changeme
+      REDIS_HOST: redis
+      NODE_ID: 1
+      JWT_SECRET: ${JWT_SECRET:-please-change-this-in-production-min-256-bit-secret-key}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - shortener-net
+
+  app2:
+    build: .
+    container_name: shortener-app2
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: postgres
+      DB_PASSWORD: changeme
+      REDIS_HOST: redis
+      NODE_ID: 2
+      JWT_SECRET: ${JWT_SECRET:-please-change-this-in-production-min-256-bit-secret-key}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - shortener-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: shortener-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app1
+      - app2
+    networks:
+      - shortener-net
+
+volumes:
+  pgdata:
+
+networks:
+  shortener-net:
+    driver: bridge

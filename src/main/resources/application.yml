@@ -1,0 +1,107 @@
+spring:
+  application:
+    name: url-shortener
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:urlshortener}
+    username: ${DB_USER:shortener_app}
+    password: ${DB_PASSWORD:changeme}
+    hikari:
+      # Redirect is the hottest path in this system - keep the pool warm and small
+      # per instance since we scale horizontally, not by growing one giant pool.
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: 5
+      connection-timeout: 3000
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      pool-name: url-shortener-hikari
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # Schema is owned by Flyway migrations, not Hibernate
+    open-in-view: false    # Avoid lazy-loading surprises / connection-holding in controllers
+    properties:
+      hibernate:
+        jdbc.batch_size: 50
+        order_inserts: true
+        order_updates: true
+        format_sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 32
+          max-idle: 16
+          min-idle: 4
+          max-wait: 1000ms
+
+server:
+  port: ${SERVER_PORT:8080}
+  compression:
+    enabled: true
+  shutdown: graceful   # Finish in-flight redirects before the pod terminates
+
+spring.lifecycle.timeout-per-shutdown-phase: 20s
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:this-is-a-dev-only-secret-change-me-in-production-min-256-bits}
+    access-token-expiration-ms: ${JWT_EXPIRATION_MS:3600000}   # 1 hour
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  shortcode:
+    length: 7
+  rate-limit:
+    # Token bucket per user/IP for URL creation endpoint
+    create-url:
+      capacity: 20
+      refill-tokens: 20
+      refill-period-seconds: 60
+    redirect:
+      capacity: 100
+      refill-tokens: 100
+      refill-period-seconds: 60
+  cache:
+    url-ttl-seconds: 86400        # 24h - hot short codes stay cached
+    negative-ttl-seconds: 60      # cache "not found" briefly to blunt scraping/404 storms
+  snowflake:
+    # Must be unique per running instance - set via env var in k8s/docker-compose
+    node-id: ${NODE_ID:1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    root: INFO
+    com.shortener: INFO
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
